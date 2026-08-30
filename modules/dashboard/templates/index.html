@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Profiler Toolkit</title>
+  <script src="https://unpkg.com/vis-network@9.1.9/standalone/umd/vis-network.min.js"></script>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #0f1115; color: #e6e6e6; }
+    h1 { font-size: 20px; margin-bottom: 4px; }
+    .sub { color: #9aa0a6; margin-bottom: 24px; font-size: 13px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    section { background: #171a21; border: 1px solid #2a2e37; border-radius: 8px; padding: 16px; margin-bottom: 24px; }
+    h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: #9aa0a6; margin: 0 0 12px; }
+    form { display: flex; gap: 8px; margin-bottom: 12px; }
+    input, select, button { font-size: 13px; padding: 6px 10px; border-radius: 6px; border: 1px solid #2a2e37; background: #0f1115; color: #e6e6e6; }
+    button { cursor: pointer; background: #2b6ef2; border-color: #2b6ef2; color: white; }
+    button.secondary { background: #0f1115; color: #e6e6e6; border-color: #2a2e37; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #2a2e37; }
+    .status-done { color: #4ade80; }
+    .status-failed { color: #f87171; }
+    .status-pending, .status-running { color: #facc15; }
+    #graph { height: 480px; border: 1px solid #2a2e37; border-radius: 6px; }
+    pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; background: #0f1115; padding: 8px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Profiler Toolkit</h1>
+  <div class="sub">OSINT collection &middot; entity correlation &middot; graph view</div>
+
+  <section>
+    <h2>New Scan</h2>
+    <form id="scan-form">
+      <input id="target" placeholder="target (username / domain / email)" required style="flex:1" />
+      <select id="target_type">
+        <option value="username">username</option>
+        <option value="domain">domain</option>
+        <option value="email">email</option>
+        <option value="social">social</option>
+      </select>
+      <button type="submit">Run</button>
+    </form>
+  </section>
+
+  <div class="grid">
+    <section>
+      <h2>Scan Jobs</h2>
+      <table>
+        <thead><tr><th>Target</th><th>Type</th><th>Status</th></tr></thead>
+        <tbody id="jobs-body"></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Entities <button class="secondary" id="correlate-btn" style="float:right">Run Correlation</button></h2>
+      <table>
+        <thead><tr><th>Name</th><th>Emails</th><th>Usernames</th></tr></thead>
+        <tbody id="entities-body"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <section>
+    <h2>Correlation Graph</h2>
+    <div id="graph"></div>
+  </section>
+
+  <script>
+    async function fetchJobs() {
+      const res = await fetch('/api/scans');
+      const jobs = await res.json();
+      const body = document.getElementById('jobs-body');
+      body.innerHTML = jobs.map(j => `
+        <tr>
+          <td>${j.target}</td>
+          <td>${j.target_type}</td>
+          <td class="status-${j.status}">${j.status}</td>
+        </tr>`).join('');
+    }
+
+    async function fetchEntities() {
+      const res = await fetch('/api/entities');
+      const entities = await res.json();
+      const body = document.getElementById('entities-body');
+      body.innerHTML = entities.map(e => `
+        <tr>
+          <td>${e.canonical_name || e.id.slice(0, 8)}</td>
+          <td>${(e.emails || []).join(', ')}</td>
+          <td>${(e.usernames || []).join(', ')}</td>
+        </tr>`).join('');
+    }
+
+    async function fetchGraph() {
+      const res = await fetch('/api/graph');
+      const data = await res.json();
+      const nodes = data.nodes.map(n => ({
+        id: n.id, label: n.label || String(n.id),
+        color: n.type === 'entity' ? '#2b6ef2' : '#4ade80',
+        shape: n.type === 'entity' ? 'dot' : 'box',
+      }));
+      const edges = (data.links || data.edges || []).map(e => ({ from: e.source, to: e.target }));
+      new vis.Network(
+        document.getElementById('graph'),
+        { nodes: new vis.DataSet(nodes), edges: new vis.DataSet(edges) },
+        { physics: { stabilization: true }, nodes: { font: { color: '#e6e6e6' } } }
+      );
+    }
+
+    document.getElementById('scan-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const target = document.getElementById('target').value;
+      const target_type = document.getElementById('target_type').value;
+      await fetch('/api/scans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target, target_type }),
+      });
+      document.getElementById('target').value = '';
+      fetchJobs();
+    });
+
+    document.getElementById('correlate-btn').addEventListener('click', async () => {
+      await fetch('/api/correlate', { method: 'POST' });
+      fetchEntities();
+      fetchGraph();
+    });
+
+    fetchJobs();
+    fetchEntities();
+    fetchGraph();
+    setInterval(fetchJobs, 4000);
+  </script>
+</body>
+</html>

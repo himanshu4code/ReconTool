@@ -1,0 +1,22 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+sqlalchemy>=2.0
+psycopg2-binary>=2.9
+redis>=5.0
+rq>=1.16
+pydantic>=2.6
+pydantic-settings>=2.2
+jinja2>=3.1
+python-dotenv>=1.0
+python-whois>=0.9
+dnspython>=2.6
+networkx>=3.2
+rapidfuzz>=3.6
+httpx>=0.27
+
+# Optional external OSINT CLI tools, invoked as subprocesses by
+# modules/osint/username.py and modules/osint/email.py. Install these
+# separately if you want those modules functional; the rest of the
+# toolkit works without them.
+# sherlock-project
+# holehe
